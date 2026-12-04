@@ -78,11 +78,69 @@ def calculate_heating_cost():
     print(f"월평균 예상 난방비: {monthly_cost:,.2f}원")
 
 
+def compare_window_sizes():
+    model_path = Path(__file__).parent / "heating_model.joblib"
+    if not model_path.exists():
+        raise FileNotFoundError(
+            f"모델 파일을 찾을 수 없습니다: {model_path}\n"
+            "먼저 heating_model.py를 실행해 모델을 생성하세요."
+        )
+
+    model = joblib.load(model_path)
+    values = []
+    for feature, description in FEATURES:
+        while True:
+            raw_value = input(f"{feature} ({description}) 값을 입력하세요: ")
+            try:
+                values.append(float(raw_value))
+                break
+            except ValueError:
+                print("숫자로 입력해 주세요.")
+
+    area = read_float("집 면적(m²)을 입력하세요: ")
+    energy_price = read_float(
+        "에너지 단가(원/kWh)를 입력하세요: ",
+        allow_zero=True,
+    )
+
+    columns = [feature for feature, _ in FEATURES]
+    current_load = float(model.predict(pd.DataFrame([values], columns=columns))[0])
+    current_cost = current_load * area * energy_price
+    print(f"\n현재 입력 기준 (X7={values[6]:g}):")
+    print(f"난방 부하: {current_load:.2f} kWh/m²")
+    print(f"연간 난방비: {current_cost:,.2f}원")
+    print("\n창문 크기별 비교 (절약액이 음수면 현재보다 비용이 증가합니다)")
+    print(f"{'X7':>6} | {'난방 부하 (kWh/m²)':>20} | {'연간 난방비 (원)':>20} | {'현재 대비 절약 (원)':>20}")
+    print("-" * 77)
+
+    scenarios = []
+    for window_size in (0, 0.1, 0.25, 0.4):
+        scenario_values = values.copy()
+        scenario_values[6] = window_size
+        heating_load = float(
+            model.predict(pd.DataFrame([scenario_values], columns=columns))[0]
+        )
+        annual_cost = heating_load * area * energy_price
+        savings = current_cost - annual_cost
+        scenarios.append((window_size, heating_load, annual_cost, savings))
+        print(
+            f"{window_size:>6g} | {heating_load:>20.2f} | "
+            f"{annual_cost:>20,.2f} | {savings:>+20,.2f}"
+        )
+
+    recommended = min(scenarios, key=lambda scenario: scenario[2])
+    print(
+        f"\n추천: X7={recommended[0]:g}일 때 연간 난방비가 "
+        f"가장 낮습니다 ({recommended[2]:,.2f}원)."
+    )
+
+
 def main():
     while True:
         print("\n===== 난방 부하 예측 프로그램 =====")
         print("1. 기능 1: 난방 부하 예측")
         print("2. 기능 2: 난방비 계산")
+        print("3. 기능 3: 창문 크기별 난방비 비교")
         print("0. 종료")
         choice = input("메뉴를 선택하세요: ").strip()
 
@@ -90,6 +148,8 @@ def main():
             predict_heating_load()
         elif choice == "2":
             calculate_heating_cost()
+        elif choice == "3":
+            compare_window_sizes()
         elif choice == "0":
             print("프로그램을 종료합니다.")
             break
